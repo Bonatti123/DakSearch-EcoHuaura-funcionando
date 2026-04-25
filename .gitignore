@@ -1,0 +1,4 @@
+/target/
+/db_index/
+Cargo.lock
+**/*.rs.bk

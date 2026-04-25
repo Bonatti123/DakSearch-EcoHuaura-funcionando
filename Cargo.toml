@@ -1,0 +1,30 @@
+[package]
+name = "daksearch"
+version = "0.1.0"
+edition = "2021" # Nota: Cámbialo a "2021" si "2024" te da problemas, ya que es la versión estable actual
+
+[dependencies]
+# El motor de búsqueda con soporte para macros (necesario para doc!)
+tantivy = "0.22.0"
+
+# Servidor web y runtime
+axum = "0.7"
+tokio = { version = "1.0", features = ["full"] }
+
+# Manejo de JSON
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Monitor de archivos
+notify = "6.1.1"
+
+# Logs y Debug
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+# Compresión y utilidades de archivos
+zstd = "0.13"
+tower-http = { version = "0.5.2", features = ["fs", "cors"] }
+
+# Extracción de PDF
+pdf-extract = "0.7"

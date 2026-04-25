@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>DarkSearch Engine | EcoHuaura Edition</title>
+        <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        />
+        <style>
+            body {
+                background-color: #121212;
+                color: white;
+                font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                padding: 20px;
+                margin: 0;
+            }
+
+            .preview-container {
+                width: 90%;
+                max-width: 1000px;
+                height: 450px;
+                background: #1e1e1e;
+                border: 2px solid #333;
+                border-radius: 12px;
+                margin-bottom: 20px;
+                overflow: hidden;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+            }
+
+            iframe {
+                width: 100%;
+                height: 100%;
+                border: none;
+                display: none;
+            }
+
+            .preview-placeholder {
+                color: #555;
+                font-size: 1.1em;
+            }
+
+            h1 {
+                margin: 10px 0;
+                font-size: 2.5em;
+            }
+
+            .search-box {
+                display: flex;
+                gap: 10px;
+                margin-bottom: 10px;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+
+            /* Estilo para las estadísticas */
+            .search-stats {
+                font-size: 0.9em;
+                color: #888;
+                margin-bottom: 20px;
+                height: 20px;
+            }
+
+            input,
+            select,
+            button {
+                padding: 12px;
+                border-radius: 8px;
+                border: 1px solid #333;
+                outline: none;
+            }
+
+            input {
+                width: 350px;
+                background: #1e1e1e;
+                color: white;
+            }
+            select {
+                background: #1e1e1e;
+                color: white;
+                cursor: pointer;
+            }
+            button {
+                background: #007acc;
+                color: white;
+                border: none;
+                cursor: pointer;
+                font-weight: bold;
+            }
+            button:hover:not(:disabled) {
+                background: #005f99;
+            }
+            button:disabled {
+                background: #333;
+                cursor: not-allowed;
+                color: #777;
+            }
+
+            #map {
+                width: 90%;
+                max-width: 1000px;
+                height: 350px;
+                margin: 20px 0;
+                border-radius: 12px;
+                display: none;
+                border: 2px solid #28a745;
+            }
+
+            .results {
+                width: 90%;
+                max-width: 800px;
+            }
+
+            .card {
+                background: #1e1e1e;
+                padding: 20px;
+                border-radius: 12px;
+                margin-bottom: 15px;
+                border-left: 4px solid #007acc;
+                cursor: pointer;
+                transition: transform 0.2s;
+            }
+
+            .card:hover {
+                transform: translateX(5px);
+                background: #252525;
+            }
+
+            .title {
+                color: #4da3ff;
+                font-size: 1.2em;
+                font-weight: bold;
+            }
+
+            .meta-info {
+                display: flex;
+                justify-content: space-between;
+                font-size: 0.8em;
+                color: #888;
+                margin: 5px 0 10px 0;
+            }
+
+            .snippet {
+                color: #ccc;
+                line-height: 1.5;
+            }
+
+            .geo-tag {
+                display: inline-block;
+                margin-top: 10px;
+                padding: 4px 8px;
+                background: rgba(40, 167, 69, 0.2);
+                color: #28a745;
+                border-radius: 5px;
+                font-size: 0.85em;
+                font-weight: bold;
+            }
+
+            .pagination-controls {
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                gap: 20px;
+                margin: 20px 0 40px 0;
+            }
+
+            #page-info {
+                font-weight: bold;
+                color: #007acc;
+            }
+
+            b {
+                color: #ffcc00;
+                background: rgba(255, 204, 0, 0.2);
+                padding: 2px 4px;
+                border-radius: 4px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="preview-container" id="preview-box">
+            <div id="no-file-text" class="preview-placeholder">
+                Selecciona un documento para visualizarlo
+            </div>
+            <iframe id="pdf-viewer"></iframe>
+        </div>
+
+        <div id="map"></div>
+
+        <h1>DarkSearch</h1>
+
+        <div class="search-box">
+            <input
+                type="text"
+                id="query"
+                placeholder="Buscar en Huacho y Huaura..."
+                onkeyup="if (event.key === 'Enter') nuevaBusqueda();"
+            />
+            <select id="ext-filter">
+                <option value="all">Todos los formatos</option>
+                <option value="pdf">PDF</option>
+                <option value="txt">TXT</option>
+            </select>
+            <select id="sort-by">
+                <option value="relevance">Relevancia</option>
+                <option value="date">Más recientes</option>
+            </select>
+            <button onclick="nuevaBusqueda()">Buscar</button>
+        </div>
+
+        <div id="search-stats" class="search-stats"></div>
+
+        <div id="results" class="results"></div>
+
+        <div
+            class="pagination-controls"
+            id="pagination-ui"
+            style="display: none"
+        >
+            <button id="prev-btn" onclick="cambiarPagina(-1)">Anterior</button>
+            <span id="page-info">Página 1</span>
+            <button id="next-btn" onclick="cambiarPagina(1)">Siguiente</button>
+        </div>
+
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <script>
+            let map;
+            let currentPage = 1;
+            const PUNTOS_INTERES = {
+                "hospital regional": [-11.1085, -77.5925],
+                "plaza de armas": [-11.1112, -77.6105],
+                huaura: [-11.0683, -77.5997],
+                huacho: [-11.1097, -77.6111],
+                regional: [-11.1085, -77.5925],
+            };
+
+            function inicializarMapa(coords, nombre) {
+                const mapDiv = document.getElementById("map");
+                mapDiv.style.display = "block";
+
+                if (map) {
+                    map.setView(coords, 16);
+                } else {
+                    map = L.map("map").setView(coords, 16);
+                    L.tileLayer(
+                        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                    ).addTo(map);
+                }
+
+                map.eachLayer((layer) => {
+                    if (layer instanceof L.Marker) map.removeLayer(layer);
+                });
+                L.marker(coords)
+                    .addTo(map)
+                    .bindPopup(`Ubicación detectada: <b>${nombre}</b>`)
+                    .openPopup();
+
+                mapDiv.scrollIntoView({ behavior: "smooth" });
+            }
+
+            function verDocumento(fullPath, texto) {
+                const viewer = document.getElementById("pdf-viewer");
+                const placeholder = document.getElementById("no-file-text");
+
+                const fileName = fullPath.split("/").pop();
+                viewer.src = `/view/${fileName}`;
+                viewer.style.display = "block";
+                placeholder.style.display = "none";
+
+                for (let lugar in PUNTOS_INTERES) {
+                    if (texto.toLowerCase().includes(lugar)) {
+                        inicializarMapa(
+                            PUNTOS_INTERES[lugar],
+                            lugar.toUpperCase(),
+                        );
+                        return;
+                    }
+                }
+
+                document.getElementById("map").style.display = "none";
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+
+            function formatDate(isoString) {
+                if (!isoString) return "Fecha no disponible";
+                // Limpiar formato de Tantivy si es necesario
+                const cleanStr = isoString
+                    .replace("Utc", "Z")
+                    .replace(/DateTime\((.*?)\)/, "$1");
+                const date = new Date(cleanStr);
+                return date.toLocaleString();
+            }
+
+            function nuevaBusqueda() {
+                currentPage = 1;
+                buscar();
+            }
+
+            function cambiarPagina(delta) {
+                currentPage += delta;
+                if (currentPage < 1) currentPage = 1;
+                buscar();
+            }
+
+            async function buscar() {
+                const query = document.getElementById("query").value;
+                const ext = document.getElementById("ext-filter").value;
+                const sort = document.getElementById("sort-by").value;
+                const container = document.getElementById("results");
+                const paginationUI = document.getElementById("pagination-ui");
+                const statsUI = document.getElementById("search-stats");
+
+                container.innerHTML = `<p style='text-align:center;'>Buscando...</p>`;
+
+                try {
+                    const response = await fetch(
+                        `/search?q=${encodeURIComponent(query)}&ext=${ext}&sort=${sort}&page=${currentPage}`,
+                    );
+                    const data = await response.json(); // Data es {results: [], total: X, time: Y}
+
+                    container.innerHTML = "";
+
+                    // Punto 6: Mostrar estadísticas
+                    if (data.total !== undefined) {
+                        statsUI.innerText = `Se encontraron ${data.total} resultados en ${data.time.toFixed(4)} segundos`;
+                    }
+
+                    if (!data.results || data.results.length === 0) {
+                        container.innerHTML =
+                            "<p style='text-align:center;'>No se encontraron resultados.</p>";
+                        paginationUI.style.display = "none";
+                        return;
+                    }
+
+                    paginationUI.style.display = "flex";
+                    document.getElementById("page-info").innerText =
+                        `Página ${currentPage}`;
+                    document.getElementById("prev-btn").disabled =
+                        currentPage === 1;
+                    document.getElementById("next-btn").disabled =
+                        data.results.length < 10;
+
+                    data.results.forEach((res) => {
+                        const div = document.createElement("div");
+                        div.className = "card";
+
+                        let geoTag = "";
+                        const fullText = (
+                            res.title +
+                            " " +
+                            res.snippet
+                        ).toLowerCase();
+                        for (let lugar in PUNTOS_INTERES) {
+                            if (fullText.includes(lugar)) {
+                                geoTag = `<div class="geo-tag">📍 Lugar detectado: ${lugar.toUpperCase()}</div>`;
+                                break;
+                            }
+                        }
+
+                        div.onclick = () =>
+                            verDocumento(
+                                res.location,
+                                res.title + " " + res.snippet,
+                            );
+
+                        div.innerHTML = `
+                            <div class="title">${res.title}</div>
+                            <div class="meta-info">
+                                <span>📁 ${res.location}</span>
+                                <span>📅 ${formatDate(res.date)}</span>
+                            </div>
+                            <div class="snippet">${res.snippet}</div>
+                            ${geoTag}
+                        `;
+                        container.appendChild(div);
+                    });
+
+                    if (currentPage > 1) {
+                        window.scrollTo({ top: 400, behavior: "smooth" });
+                    }
+                } catch (e) {
+                    console.error(e);
+                    container.innerHTML =
+                        "<p style='text-align:center; color:red;'>Error de conexión con el servidor.</p>";
+                }
+            }
+        </script>
+    </body>
+</html>
